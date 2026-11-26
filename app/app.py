@@ -12,6 +12,7 @@ for pkg in ["stopwords", "wordnet"]:
 
 from preprocess import full_preprocess
 from skills import extract_skills
+from jobs import find_jobs, explain_jobs
 
 BASE = os.path.dirname(__file__)
 model = joblib.load(os.path.join(BASE, "model.joblib"))
@@ -59,17 +60,24 @@ def index():
     if request.method == "POST":
         resume = read_resume(request.files.get("resume_file"), request.form.get("resume_text"))
         jd = request.form.get("job_description", "").strip()
+        location = request.form.get("location", "").strip()[:80]
         if len(resume.split()) < 20:
             error = "Please upload or paste a resume (at least 20 words)."
         else:
-            result = {
-                "roles": classify(full_preprocess(resume)),
-                "skills": extract_skills(resume),
-            }
+            roles = classify(full_preprocess(resume))
+            skills = extract_skills(resume)
+            result = {"roles": roles, "skills": skills}
             if jd:
                 result["match"] = match_report(resume, jd)
+            # job openings: None = not configured, [] = nothing found
+            jobs, jobs_status = find_jobs(roles[0], location, skills=skills)
+            if jobs:
+                jobs = explain_jobs(jobs, skills, roles[0])
+            result["jobs"] = jobs
+            result["jobs_status"] = jobs_status
     return render_template("index.html", result=result, error=error)
 
 
 if __name__ == "__main__":
     app.run(debug=True)
+    
